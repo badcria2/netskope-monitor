@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SURA Equipment Monitoring Dashboard</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.22.5/babel.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/recharts/2.8.0/recharts.min.js"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/tailwindcss/2.2.19/tailwind.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f9fafb;
+            color: #111827;
+        }
+
+        /* Paleta corporativa */
+        .primary { color: #002855; }
+        .secondary { color: #004B87; }
+        .accent { color: #00AEEF; }
+
+        /* Tarjetas minimalistas */
+        .card {
+            background: #ffffff;
+            border-radius: 0.75rem;
+            padding: 1.25rem;
+            border: 1px solid #e5e7eb;
+            transition: transform 0.2s ease;
+        }
+        .card:hover {
+            transform: translateY(-2px);
+        }
+
+        /* Indicadores */
+        .status-ok { color: #28a745; }
+        .status-warning { color: #ffc107; }
+        .status-critical { color: #dc3545; }
+
+        /* Banner */
+        .alert-banner {
+            background: #dc3545;
+            color: white;
+        }
+
+        /* Spinner */
+        .loading-spinner {
+            border: 3px solid #f3f3f3;
+            border-top: 3px solid #004B87;
+            border-radius: 50%;
+            width: 28px;
+            height: 28px;
+            animation: spin 1s linear infinite;
+            margin: 0 auto;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        /* Header */
+        .header-title {
+            font-size: 2rem;
+            font-weight: 600;
+            color: #002855;
+        }
+        .header-sub {
+            color: #6b7280;
+        }
+    </style>
+</head>
+<body>
+<div id="root"></div>
+
+<script type="text/babel">
+    const { useState, useEffect, useCallback, useMemo } = React;
+
+    // 🔹 Helpers
+    const formatDateTime = (dateString) => {
+        if (!dateString) return 'N/A';
+        return new Date(dateString).toLocaleString('es-ES');
+    };
+
+    const getStatusIcon = (status) => {
+        switch (status?.toLowerCase()) {
+            case 'active':
+            case 'online': return 'fas fa-check-circle status-ok';
+            case 'uninstalled': return 'fas fa-times-circle status-critical';
+            case 'disabled': return 'fas fa-ban status-critical';
+            case 'warning': return 'fas fa-exclamation-triangle status-warning';
+            default: return 'fas fa-question-circle text-gray-400';
+        }
+    };
+
+    const getAlertLevelColor = (level) => {
+        switch (level) {
+            case 'OK': return 'bg-green-500';
+            case 'WARNING': return 'bg-yellow-500';
+            case 'CRITICAL': return 'bg-red-500';
+            default: return 'bg-gray-400';
+        }
+    };
+
+    // 🔹 Connection Indicator
+    const ConnectionIndicator = ({ isConnected, isLoading }) => (
+        <div className="fixed top-4 right-4">
+            <div className={`flex items-center space-x-2 px-3 py-2 rounded-lg shadow-md text-white text-sm ${
+                isConnected ? 'bg-green-600' : 'bg-red-600'
+            }`}>
+                <i className={isConnected ? 'fas fa-wifi' : 'fas fa-wifi-slash'}></i>
+                <span>{isConnected ? 'Conectado' : 'Desconectado'}</span>
+                {isLoading && <div className="loading-spinner w-4 h-4 border-2"></div>}
+            </div>
+        </div>
+    );
+
+    // 🔹 Alert Banner
+    const AlertBanner = ({ criticalCount, onClose }) => {
+        if (criticalCount === 0) return null;
+        return (
+            <div className="alert-banner p-3 flex items-center justify-between">
+                <div className="flex items-center space-x-2">
+                    <i className="fas fa-exclamation-triangle"></i>
+                    <span className="font-semibold">
+                        {criticalCount} equipo{criticalCount > 1 ? 's' : ''} con estado crítico
+                    </span>
+                </div>
+                <button onClick={onClose} className="hover:opacity-80">
+                    <i className="fas fa-times"></i>
+                </button>
+            </div>
+        );
+    };
+
+    // 🔹 Stats Card
+    const StatsCard = ({ title, value, icon, color, onClick }) => (
+        <div className="card cursor-pointer text-center" onClick={onClick}>
+            <div className="text-3xl mb-2"><i className={`${icon} ${color}`}></i></div>
+            <p className="text-sm text-gray-500">{title}</p>
+            <p className={`text-xl font-semibold ${color}`}>{value}</p>
+        </div>
+    );
+
+    // 🔹 Equipment Card
+    const EquipmentCard = ({ equipment }) => (
+        <div className="card">
+            <div className="flex items-center justify-between mb-3">
+                <h3 className="font-semibold text-lg truncate">{equipment.name || 'Unknown'}</h3>
+                <div className={`w-3 h-3 rounded-full ${getAlertLevelColor(equipment.alertLevel)}`}></div>
+            </div>
+
+            <div className="space-y-2 text-sm text-gray-700">
+                <div className="flex items-center space-x-2">
+                    <i className={getStatusIcon(equipment.status)}></i>
+                    <span>Estado: {equipment.status || 'Unknown'}</span>
+                </div>
+                <div className="flex items-center space-x-2">
+                    <i className="fas fa-network-wired text-blue-500"></i>
+                    <span>Túnel: {equipment.tunnelStatus || 'Unknown'}</span>
+                </div>
+                <div className="flex items-center space-x-2">
+                    <i className="fas fa-map-marker-alt text-indigo-500"></i>
+                    <span>Ubicación: {equipment.location || 'N/A'}</span>
+                </div>
+                <div className="flex items-center space-x-2">
+                    <i className="fas fa-globe text-cyan-500"></i>
+                    <span>IP: {equipment.ip || 'N/A'}</span>
+                </div>
+                <div className="flex items-center space-x-2 text-gray-400">
+                    <i className="fas fa-clock"></i>
+                    <span>Visto: {formatDateTime(equipment.lastSeen)}</span>
+                </div>
+            </div>
+        </div>
+    );
+
+    // 🔹 Main Dashboard
+    const Dashboard = () => {
+        const [dashboard, setDashboard] = useState(null);
+        const [loading, setLoading] = useState(true);
+        const [error, setError] = useState(null);
+        const [isConnected, setIsConnected] = useState(false);
+        const [showAlert, setShowAlert] = useState(true);
+        const [filters, setFilters] = useState({ status: '', alertLevel: '', search: '' });
+        const [ws, setWs] = useState(null);
+
+        // WebSocket connection
+        const connectWebSocket = useCallback(() => {
+            try {
+                const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+                const wsUrl = `${protocol}//${window.location.hostname}:8080/ws/monitoring`;
+                const websocket = new WebSocket(wsUrl);
+
+                websocket.onopen = () => {
+                    setIsConnected(true);
+                    setError(null);
+                };
+                websocket.onmessage = (event) => {
+                    try {
+                        const data = JSON.parse(event.data);
+                        setDashboard(data);
+                        setLoading(false);
+                    } catch (err) { console.error('Error parsing data:', err); }
+                };
+                websocket.onclose = () => {
+                    setIsConnected(false);
+                    setTimeout(connectWebSocket, 5000);
+                };
+                websocket.onerror = () => {
+                    setIsConnected(false);
+                    setError('Error de conexión WebSocket');
+                };
+
+                setWs(websocket);
+            } catch (err) {
+                setError('No se pudo conectar al WebSocket');
+                setIsConnected(false);
+            }
+        }, []);
+
+        const fetchDashboard = useCallback(async () => {
+            try {
+                const response = await fetch('http://localhost:8080/api/monitoring/dashboard');
+                if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                const data = await response.json();
+                setDashboard(data);
+                setError(null);
+            } catch (err) {
+                setError('Error al cargar el dashboard: ' + err.message);
+            } finally { setLoading(false); }
+        }, []);
+
+        useEffect(() => {
+            fetchDashboard();
+            connectWebSocket();
+            return () => { if (ws) ws.close(); };
+        }, []);
+
+        const filteredEquipments = useMemo(() => {
+            if (!dashboard?.equipments) return [];
+            return dashboard.equipments.filter(e =>
+                (!filters.status || e.status?.toLowerCase() === filters.status.toLowerCase()) &&
+                (!filters.alertLevel || e.alertLevel === filters.alertLevel) &&
+                (!filters.search ||
+                    e.name?.toLowerCase().includes(filters.search.toLowerCase()) ||
+                    e.ip?.toLowerCase().includes(filters.search.toLowerCase()) ||
+                    e.location?.toLowerCase().includes(filters.search.toLowerCase()))
+            );
+        }, [dashboard?.equipments, filters]);
+
+        const handleFilterChange = (key, value) => {
+            setFilters(prev => ({ ...prev, [key]: value }));
+        };
+
+        const refreshData = async () => {
+            setLoading(true);
+            try {
+                await fetch('http://localhost:8080/api/monitoring/refresh', { method: 'POST' });
+                await fetchDashboard();
+            } catch { setError('Error al refrescar datos'); }
+            finally { setLoading(false); }
+        };
+
+        if (loading && !dashboard) {
+            return <div className="min-h-screen flex items-center justify-center"><div><div className="loading-spinner mb-4"></div><p>Cargando...</p></div></div>;
+        }
+        if (error && !dashboard) {
+            return <div className="min-h-screen flex items-center justify-center text-center"><div><i className="fas fa-exclamation-triangle text-red-500 text-5xl mb-3"></i><p>{error}</p></div></div>;
+        }
+
+        const stats = dashboard ? {
+            total: dashboard.totalEquipments || 0,
+            active: dashboard.activeEquipments || 0,
+            critical: dashboard.criticalAlerts || 0,
+            lastUpdate: dashboard.lastUpdate
+        } : { total: 0, active: 0, critical: 0, lastUpdate: null };
+
+        return (
+            <div className="min-h-screen">
+                <ConnectionIndicator isConnected={isConnected} isLoading={loading} />
+                {showAlert && <AlertBanner criticalCount={stats.critical} onClose={() => setShowAlert(false)} />}
+
+                <header className="bg-white shadow-sm">
+                    <div className="container mx-auto px-6 py-6 text-center">
+                        <h1 className="header-title"><i className="fas fa-desktop mr-2 text-indigo-600"></i>SURA Equipment Monitor</h1>
+                        <p className="header-sub">Monitoreo en tiempo real de equipos
+                            {stats.lastUpdate && <span className="ml-2">• Última actualización: {formatDateTime(stats.lastUpdate)}</span>}
+                        </p>
+                    </div>
+                </header>
+
+                <main className="container mx-auto px-6 py-8">
+                    {/* Stats */}
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+                        <StatsCard title="Total Equipos" value={stats.total} icon="fas fa-server" color="text-blue-600" onClick={() => handleFilterChange('alertLevel', '')} />
+                        <StatsCard title="Activos" value={stats.active} icon="fas fa-check-circle" color="status-ok" onClick={() => handleFilterChange('alertLevel', 'OK')} />
+                        <StatsCard title="Alertas Críticas" value={stats.critical} icon="fas fa-exclamation-triangle" color="status-critical" onClick={() => handleFilterChange('alertLevel', 'CRITICAL')} />
+                        <StatsCard title="Disponibilidad" value={stats.total > 0 ? `${Math.round((stats.active / stats.total) * 100)}%` : '0%'} icon="fas fa-chart-line" color="text-indigo-600" />
+                    </div>
+
+                    {/* Filters */}
+                    <div className="card mb-6 flex flex-wrap gap-4 items-center justify-between">
+                        <div className="flex flex-wrap gap-4">
+                            <select value={filters.status} onChange={(e) => handleFilterChange('status', e.target.value)} className="bg-gray-50 border border-gray-300 text-sm rounded px-2 py-1">
+                                <option value="">Estado: Todos</option>
+                                <option value="active">Activo</option>
+                                <option value="disabled">Deshabilitado</option>
+                                <option value="uninstalled">Desinstalado</option>
+                                <option value="warning">Advertencia</option>
+                            </select>
+                            <select value={filters.alertLevel} onChange={(e) => handleFilterChange('alertLevel', e.target.value)} className="bg-gray-50 border border-gray-300 text-sm rounded px-2 py-1">
+                                <option value="">Alerta: Todas</option>
+                                <option value="OK">OK</option>
+                                <option value="WARNING">Advertencia</option>
+                                <option value="CRITICAL">Crítico</option>
+                            </select>
+                            <input type="text" value={filters.search} onChange={(e) => handleFilterChange('search', e.target.value)} placeholder="Buscar..." className="bg-gray-50 border border-gray-300 text-sm rounded px-2 py-1" />
+                        </div>
+                        <div className="text-sm text-gray-500">{filteredEquipments.length} equipos</div>
+                    </div>
+
+                    {/* Equipments */}
+                    {filteredEquipments.length > 0 ? (
+                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                            {filteredEquipments.map(eq => <EquipmentCard key={eq.id || Math.random()} equipment={eq} />)}
+                        </div>
+                    ) : (
+                        <div className="text-center py-12">
+                            <i className="fas fa-search text-gray-400 text-5xl mb-3"></i>
+                            <p>No se encontraron equipos</p>
+                        </div>
+                    )}
+                </main>
+
+                <footer className="text-center text-gray-400 py-6 text-sm">© 2025 SURA Investments - Dashboard</footer>
+            </div>
+        );
+    };
+
+    ReactDOM.render(<Dashboard />, document.getElementById('root'));
+</script>
+</body>
+</html>
