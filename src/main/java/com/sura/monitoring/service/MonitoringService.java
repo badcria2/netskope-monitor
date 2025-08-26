@@ -80,17 +80,25 @@ public class MonitoringService {
             return;
         }
         currentStatus.stream()
+                .peek(equipment -> LOG.info("Evaluando equipo: {} - Status: {}" +
+                        equipment.getId() +  equipment.getStatus()))
                 .filter(EquipmentStatus::requiresAlert)
                 .forEach(equipment -> {
                     String equipmentId = equipment.getId();
                     EquipmentStatus lastStatus = lastKnownStatus.get(equipmentId);
 
-                    // Check if this is a new alert or status change
+                    LOG.info("SI ESTA INTENTANDO ENVIAR ALERTAS para: {}"+ equipmentId);
+                    LOG.info("Equipment actual: {} - lastStatus: {}"+
+                            equipment.getStatus()+
+                            lastStatus != null ? lastStatus.getStatus() : "null");  // 👈 AGREGAR
+
                     if (shouldSendAlert(equipment, lastStatus)) {
+                        LOG.info("ENVIANDO ALERTA PARA: {}" + equipmentId);  // 👈 AGREGAR
                         sendTeamsAlert(equipment);
                         lastAlertSent.put(equipmentId, LocalDateTime.now());
+                    } else {
+                        LOG.info("NO se envía alerta para: {} - Razón en shouldSendAlert"+ equipmentId);  // 👈 AGREGAR
                     }
-
                     lastKnownStatus.put(equipmentId, equipment);
                 });
     }

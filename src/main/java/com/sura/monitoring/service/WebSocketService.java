@@ -2,6 +2,8 @@ package com.sura.monitoring.service;
 
 import com.sura.monitoring.dto.MonitoringDashboard;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.sura.monitoring.resource.MonitoringWebSocket;
+import jakarta.inject.Inject;
 import org.jboss.logging.Logger;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.websocket.Session;
@@ -14,7 +16,11 @@ public class WebSocketService {
     private static final Logger LOG = Logger.getLogger(WebSocketService.class);
 
     private final Set<Session> sessions = ConcurrentHashMap.newKeySet();
-    private final ObjectMapper objectMapper = new ObjectMapper();
+    @Inject // ¡Paso Clave! Inyecta el ObjectMapper gestionado por Quarkus
+    ObjectMapper objectMapper;
+
+    @Inject
+    MonitoringWebSocket monitoringWebSocket;
 
     public void addSession(Session session) {
         sessions.add(session);

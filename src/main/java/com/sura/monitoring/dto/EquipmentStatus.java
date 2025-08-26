@@ -35,8 +35,11 @@ public class EquipmentStatus {
     @JsonProperty("last_seen_device_event")
     private void unpackLastSeenDeviceEvent(LastSeenDeviceEvent event) {
         if (event != null) {
-            this.status = event.getStatus();
-            this.tunnelStatus = event.getEvent();
+            setStatus(event.getStatus());
+            setTunnelStatus(event.getEvent());
+
+            //this.status = event.getStatus();
+            //this.tunnelStatus = event.getEvent();
             this.lastSeen = LocalDateTime.ofInstant(
                     Instant.ofEpochSecond(event.getTimestamp()),
                     ZoneId.systemDefault()
@@ -52,7 +55,7 @@ public class EquipmentStatus {
     private String ip;
     private String tunnelStatus;
 
-    private AlertLevel alertLevel = AlertLevel.UNKNOWN;
+    private AlertLevel alertLevel ;
 
     public EquipmentStatus() {
     }
